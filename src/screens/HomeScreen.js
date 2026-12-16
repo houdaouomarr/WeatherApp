@@ -1,10 +1,10 @@
+import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
 export default function HomeScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Home</Text>
-      <Text>Welcome to Weather App!</Text>
+      <Text style={styles.title}>Welcome to WeatherApp!</Text>
     </View>
   );
 }
@@ -12,11 +12,13 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#F0F7FF',
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
-    fontSize: 28,
+    fontSize: 25,
     fontWeight: 'bold',
+    color: '#102A43',
   },
 });

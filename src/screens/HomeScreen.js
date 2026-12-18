@@ -1,10 +1,18 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import WeatherCard from '../components/WeatherCard';
+import { mockCurrent } from '../data/mockWeather';
 
 export default function HomeScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Welcome to WeatherApp!</Text>
+      <WeatherCard
+        city={mockCurrent.city}
+        temperature={mockCurrent.temperature}
+        humidity={mockCurrent.humidity}
+        windSpeed={mockCurrent.windSpeed}
+        condition={mockCurrent.condition}
+      />
     </View>
   );
 }
@@ -15,10 +23,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F7FF',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  title: {
-    fontSize: 25,
-    fontWeight: 'bold',
-    color: '#102A43',
+    padding: 16,
   },
 });

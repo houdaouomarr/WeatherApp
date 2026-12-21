@@ -5,6 +5,8 @@ const icons = {
   'Ensoleillé': '☀️',
   'Nuageux': '☁️',
   'Pluie': '🌧️',
+  'Neige': '❄️',
+  'Orage': '⛈️',
 };
 
 // Props : le jour, les températures min/max et la condition

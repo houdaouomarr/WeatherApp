@@ -6,6 +6,8 @@ const icons = {
   'Ensoleillé': '☀️',
   'Nuageux': '☁️',
   'Pluie': '🌧️',
+  'Neige': '❄️',
+  'Orage': '⛈️',
 };
 
 // Les PROPS : les valeurs reçues depuis l'écran qui utilise la carte

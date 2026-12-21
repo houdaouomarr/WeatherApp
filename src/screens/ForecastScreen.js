@@ -1,34 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { ScrollView, View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import React from 'react';
+import { ScrollView, View, Text, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
 import ForecastCard from '../components/ForecastCard';
-import { getWeather } from '../api/weatherApi';
+import { useWeather } from '../context/WeatherContext';
 
 export default function ForecastScreen() {
-  const [weather, setWeather] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadForecast() {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await getWeather('Casablanca');
-        if (!cancelled) setWeather(data);
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadForecast();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { weather, loading, error, reload } = useWeather();
 
   if (loading) {
     return (
@@ -43,6 +19,9 @@ export default function ForecastScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>{error}</Text>
+        <TouchableOpacity style={styles.retry} onPress={reload}>
+          <Text style={styles.retryText}>Réessayer</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -87,4 +66,12 @@ const styles = StyleSheet.create({
   },
   message: { marginTop: 12, fontSize: 16, color: '#486581' },
   error: { fontSize: 16, color: '#B42318', textAlign: 'center' },
+  retry: {
+    marginTop: 16,
+    backgroundColor: '#102A43',
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  retryText: { color: 'white', fontWeight: '600' },
 });

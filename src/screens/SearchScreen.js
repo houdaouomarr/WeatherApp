@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import SearchBar from '../components/SearchBar';
 import { mockCities } from '../data/mockWeather';
+import { useWeather } from '../context/WeatherContext';
 
 export default function SearchScreen({ navigation }) {
+  const { setCity } = useWeather();
   // query : le texte recherché (vide au départ = toutes les villes)
   const [query, setQuery] = useState('');
 
@@ -12,8 +14,17 @@ export default function SearchScreen({ navigation }) {
     city.toLowerCase().includes(query.trim().toLowerCase())
   );
 
+  // Recherche libre : on met à jour la ville dans le contexte puis on affiche Home
+  const handleSearch = (text) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setCity(trimmed);
+    navigation.navigate('Home');
+  };
+
   // Navigation de Houda vers l'écran CityDetails (on remonte de 2 niveaux)
   const openCity = (city) => {
+    setCity(city);
     navigation.getParent()?.getParent()?.navigate('CityDetails', { city });
   };
 
@@ -21,7 +32,7 @@ export default function SearchScreen({ navigation }) {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Rechercher une ville</Text>
 
-      <SearchBar onSearch={setQuery} />
+      <SearchBar onSearch={handleSearch} />
 
       {/* Rendu conditionnel : liste OU message "aucune ville" */}
       {results.length > 0 ? (

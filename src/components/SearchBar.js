@@ -2,9 +2,14 @@ import React, { useState } from 'react';
 import { View, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
 
 // onSearch : fonction reçue en prop, appelée quand on tape sur le bouton
-export default function SearchBar({ onSearch }) {
+export default function SearchBar({ onSearch, onChangeText }) {
   // useState : mémorise ce que l'utilisateur tape
   const [text, setText] = useState('');
+
+  const handleChangeText = (value) => {
+    setText(value);
+    if (onChangeText) onChangeText(value);
+  };
 
   return (
     <View style={styles.container}>
@@ -12,7 +17,7 @@ export default function SearchBar({ onSearch }) {
         style={styles.input}
         placeholder="Rechercher une ville..."
         value={text}
-        onChangeText={setText}          // chaque lettre tapée met à jour text
+        onChangeText={handleChangeText}          // chaque lettre tapée met à jour text
         onSubmitEditing={() => onSearch(text)}  // touche Entrée
       />
       <TouchableOpacity style={styles.button} onPress={() => onSearch(text)}>

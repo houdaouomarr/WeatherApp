@@ -1,9 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
 import { getWeather } from '../api/weatherApi';
+import { saveWeatherSnapshot } from '../database/weatherService';
 
 const WeatherContext = createContext(null);
 
 export function WeatherProvider({ children }) {
+  const db = useSQLiteContext();
   const [city, setCity] = useState('Casablanca');
   const [weather, setWeather] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,6 +22,11 @@ export function WeatherProvider({ children }) {
         setError(null);
         const data = await getWeather(city);
         if (!cancelled) setWeather(data);
+        try {
+          await saveWeatherSnapshot(db, data);
+        } catch (dbError) {
+          console.warn('Sauvegarde météo impossible :', dbError.message);
+        }
       } catch (err) {
         if (!cancelled) {
           setWeather(null);
@@ -33,7 +41,7 @@ export function WeatherProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [city, reloadKey]);
+  }, [city, reloadKey, db]);
 
   const reload = useCallback(() => {
     setReloadKey((key) => key + 1);

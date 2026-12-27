@@ -7,11 +7,13 @@ const pages = [
   { name: 'Home', icon: '⌂' },
   { name: 'Forecast', icon: '☀' },
   { name: 'Search', icon: '⌕' },
+  { name: 'Favorites', icon: '★' },
   { name: 'About', icon: 'ⓘ' },
 ];
 
 export default function Sidebar({ navigation, state }) {
-  const currentPage = state?.routes?.[state.index]?.name;
+  const currentMainState = state?.routes?.[state.index]?.state;
+  const currentPage = currentMainState?.routes?.[currentMainState.index]?.name;
 
   return (
     <DrawerContentScrollView
@@ -30,15 +32,16 @@ export default function Sidebar({ navigation, state }) {
           key={page.name}
           style={[
             styles.item,
-            currentPage === 'Main' && false
+            currentPage === page.name
               ? styles.activeItem
               : null
           ]}
-          onPress={() =>
+          onPress={() => {
             navigation.navigate('Main', {
               screen: page.name,
-            })
-          }
+            });
+            navigation.closeDrawer();
+          }}
         >
           <Text style={styles.icon}>{page.icon}</Text>
           <Text style={styles.itemText}>{page.name}</Text>

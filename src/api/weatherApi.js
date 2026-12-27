@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 
@@ -49,7 +47,7 @@ export async function fetchCoordinates(city) {
     `${FORECAST_URL}?latitude=${latitude}&longitude=${longitude}` +
     `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min` +
-    `&forecast_days=5&timezone=auto`;
+    `&forecast_days=6&timezone=auto`;
 
     const response = await fetch(url);
 
@@ -76,12 +74,15 @@ export async function fetchCoordinates(city) {
             };
 
             //maping each data fetch from the api
-            const forecast = data.daily.time.map((dateString, index) => ({
-                day: DAYS[new Date(`${dateString}T12:00:00`).getDay()],
-                tempMax : Math.round(data.daily.temperature_2m_max[index]),
-                tempMin : Math.round(data.daily.temperature_2m_min[index]),
-                condition : getCondition(data.daily.weather_code[index]),
-            }));
+            const forecast = data.daily.time.slice(1, 6).map((dateString, index) => {
+                const forecastIndex = index + 1;
+                return {
+                    day: DAYS[new Date(`${dateString}T12:00:00`).getDay()],
+                    tempMax: Math.round(data.daily.temperature_2m_max[forecastIndex]),
+                    tempMin: Math.round(data.daily.temperature_2m_min[forecastIndex]),
+                    condition: getCondition(data.daily.weather_code[forecastIndex]),
+                };
+            });
 
             return {current , forecast};
         }catch (error) {
@@ -91,5 +92,3 @@ export async function fetchCoordinates(city) {
             throw error;
         }
     }
-
-    

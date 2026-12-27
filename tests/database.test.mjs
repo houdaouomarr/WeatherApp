@@ -26,6 +26,13 @@ import {
   getWeatherRecordsByCity,
 } from '../src/database/weatherRepository.js';
 import { saveWeatherSnapshot } from '../src/database/weatherService.js';
+import {
+  addFavorite,
+  getFavoriteCities,
+  isFavorite,
+  removeFavorite,
+} from '../src/database/favoritesRepository.js';
+import { getWeather } from '../src/api/weatherApi.js';
 
 function createExpoLikeDatabase() {
   const raw = new DatabaseSync(':memory:');
@@ -377,5 +384,86 @@ describe('Service de sauvegarde météo', () => {
     assert.equal((await getCities(db)).length, 1);
     assert.equal(await countWeatherRecordsByCity(db, city.id), 2);
     assert.equal(await saveWeatherSnapshot(db, null), null);
+  });
+});
+
+describe('Favoris SQLite', () => {
+  test('ajoute, liste, retire et supprime les favoris avec leur ville', async (t) => {
+    const db = await createTestDatabase();
+    t.after(() => db.raw.close());
+
+    const tanger = await addCity(db, { name: 'Tanger' });
+    const fes = await addCity(db, { name: 'Fès' });
+
+    assert.equal(await isFavorite(db, tanger.id), false);
+    assert.equal(await addFavorite(db, tanger.id), true);
+    assert.equal(await addFavorite(db, tanger.id), false);
+    assert.equal(await addFavorite(db, fes.id), true);
+    assert.equal(await isFavorite(db, tanger.id), true);
+    assert.deepEqual(
+      (await getFavoriteCities(db)).map((city) => city.name),
+      ['Fès', 'Tanger']
+    );
+
+    assert.equal(await removeFavorite(db, tanger.id), true);
+    assert.equal(await removeFavorite(db, tanger.id), false);
+    assert.equal(await isFavorite(db, tanger.id), false);
+
+    await deleteCity(db, fes.id);
+    assert.deepEqual(await getFavoriteCities(db), []);
+  });
+});
+
+describe('API météo - prévisions', () => {
+  test('retourne les cinq jours suivants, jusqu’au vendredi', async (t) => {
+    const originalFetch = globalThis.fetch;
+    const urls = [];
+    t.after(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    globalThis.fetch = async (url) => {
+      const requestUrl = String(url);
+      urls.push(requestUrl);
+      if (requestUrl.includes('/v1/search')) {
+        return {
+          ok: true,
+          json: async () => ({ results: [{ name: 'Meknès', latitude: 33.89, longitude: -5.55 }] }),
+        };
+      }
+
+      return {
+        ok: true,
+        json: async () => ({
+          current: {
+            temperature_2m: 20,
+            relative_humidity_2m: 55,
+            wind_speed_10m: 10,
+            weather_code: 0,
+          },
+          daily: {
+            time: [
+              '2024-01-07',
+              '2024-01-08',
+              '2024-01-09',
+              '2024-01-10',
+              '2024-01-11',
+              '2024-01-12',
+            ],
+            temperature_2m_max: [20, 21, 22, 23, 24, 25],
+            temperature_2m_min: [10, 11, 12, 13, 14, 15],
+            weather_code: [0, 1, 2, 3, 45, 61],
+          },
+        }),
+      };
+    };
+
+    const weather = await getWeather('Meknes');
+    assert.deepEqual(
+      weather.forecast.map((day) => day.day),
+      ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi']
+    );
+    assert.equal(weather.forecast.at(-1).tempMax, 25);
+    assert.ok(urls.some((url) => url.includes('forecast_days=6')));
   });
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,14 +12,24 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSQLiteContext } from 'expo-sqlite';
 import SearchBar from '../components/SearchBar';
 import { useWeather } from '../context/WeatherContext';
-import { addCity, getCityByName } from '../database/citiesRepository';
-import { getCitiesWithLatestWeather } from '../database/weatherRepository';
+import { addCity, deleteCity, getCityByName } from '../database/citiesRepository';
+import {
+  addFavorite,
+  removeFavorite,
+  getFavoriteCities,
+} from '../database/favoritesRepository';
+import {
+  addWeatherRecord,
+  getCitiesWithLatestWeather,
+} from '../database/weatherRepository';
+import { fetchCoordinates, getWeather } from '../api/weatherApi';
 
 export default function SearchScreen({ navigation }) {
   const db = useSQLiteContext();
-  const { setCity } = useWeather();
+  const { city: selectedCity, setCity } = useWeather();
   const [query, setQuery] = useState('');
   const [cities, setCities] = useState([]);
+  const [favoriteCityIds, setFavoriteCityIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -26,8 +37,12 @@ export default function SearchScreen({ navigation }) {
   const loadCities = useCallback(async () => {
     try {
       setError(null);
-      const rows = await getCitiesWithLatestWeather(db);
+      const [rows, favorites] = await Promise.all([
+        getCitiesWithLatestWeather(db),
+        getFavoriteCities(db),
+      ]);
       setCities(rows);
+      setFavoriteCityIds(favorites.map((city) => city.id));
     } catch (loadError) {
       setError(loadError.message);
     } finally {
@@ -51,38 +66,142 @@ export default function SearchScreen({ navigation }) {
   );
   const canAddCity = trimmedQuery.length > 0 && !exactCityExists;
 
-  const handleSearch = async (text) => {
-    const name = text.trim();
-    setQuery(name);
-    if (!name) return;
+  const saveCityAndWeather = async (found) => {
+    // Fetch weather first so a failed API request does not leave a city with no record.
+    const weather = await getWeather(found.name);
+    const city =
+      (await getCityByName(db, found.name)) ?? (await addCity(db, found));
+    await addWeatherRecord(db, {
+      cityId: city.id,
+      temperature: weather.current.temperature,
+      humidity: weather.current.humidity,
+      windSpeed: weather.current.windSpeed,
+      condition: weather.current.condition,
+    });
+    await loadCities();
+    return city;
+  };
 
+  const refreshCityWeather = async (city) => {
+    const weather = await getWeather(city.name);
+    await addWeatherRecord(db, {
+      cityId: city.id,
+      temperature: weather.current.temperature,
+      humidity: weather.current.humidity,
+      windSpeed: weather.current.windSpeed,
+      condition: weather.current.condition,
+    });
+    await loadCities();
+  };
+
+  const runBusyAction = async (action) => {
     setBusy(true);
+    setError(null);
     try {
-      let city = await getCityByName(db, name);
-      if (!city) {
-        city = await addCity(db, { name });
-        await loadCities();
-      }
-      setCity(city.name);
-      navigation.navigate('Home');
-    } catch (searchError) {
-      setError(searchError.message);
+      await action();
+    } catch (actionError) {
+      setError(actionError.message);
     } finally {
       setBusy(false);
     }
   };
 
+  const confirmDeleteCity = (city) => {
+    Alert.alert(
+      'Supprimer la ville ?',
+      `« ${city.name} » et ses relevés météo seront supprimés.`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () =>
+            runBusyAction(async () => {
+              await deleteCity(db, city.id);
+              if (selectedCity === city.name) setCity('Casablanca');
+              await loadCities();
+            }),
+        },
+      ]
+    );
+  };
+
+  const showSavedCityActions = (city) => {
+    Alert.alert(
+      city.weatherId == null ? 'Aucun relevé météo' : 'Ville déjà enregistrée',
+      city.weatherId == null
+        ? `« ${city.name} » existe déjà. Récupérer sa météo maintenant ?`
+        : `« ${city.name} » est déjà dans ta liste. Que veux-tu faire ?`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Récupérer météo',
+          onPress: () => runBusyAction(() => refreshCityWeather(city)),
+        },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => confirmDeleteCity(city),
+        },
+      ]
+    );
+  };
+
+  const handleSearch = async (text) => {
+    const name = text.trim();
+    setQuery(name);
+    if (!name) return;
+
+    await runBusyAction(async () => {
+      const existing = await getCityByName(db, name);
+      if (existing) {
+        showSavedCityActions(existing);
+        return;
+      }
+
+      const found = await fetchCoordinates(name);
+      const canonicalCity = await getCityByName(db, found.name);
+      if (canonicalCity) {
+        showSavedCityActions(canonicalCity);
+        return;
+      }
+
+      Alert.alert(
+        'Ville trouvée',
+        `« ${found.name} » est valide. Veux-tu l’enregistrer et récupérer sa météo ?`,
+        [
+          { text: 'Annuler', style: 'cancel' },
+          {
+            text: 'Enregistrer + météo',
+            onPress: () => runBusyAction(() => saveCityAndWeather(found)),
+          },
+        ]
+      );
+    });
+  };
+
   const handleAddCity = async () => {
     if (!canAddCity) return;
 
-    setBusy(true);
+    await runBusyAction(async () => {
+      const found = await fetchCoordinates(trimmedQuery);
+      await saveCityAndWeather(found);
+    });
+  };
+
+  const toggleFavorite = async (cityId) => {
+    const isFavorite = favoriteCityIds.includes(cityId);
     try {
-      await addCity(db, { name: trimmedQuery });
-      await loadCities();
-    } catch (addError) {
-      setError(addError.message);
-    } finally {
-      setBusy(false);
+      setError(null);
+      if (isFavorite) {
+        await removeFavorite(db, cityId);
+        setFavoriteCityIds((current) => current.filter((id) => id !== cityId));
+      } else {
+        await addFavorite(db, cityId);
+        setFavoriteCityIds((current) => [...current, cityId]);
+      }
+    } catch (favoriteError) {
+      setError(favoriteError.message);
     }
   };
 
@@ -115,27 +234,43 @@ export default function SearchScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator size="large" color="#102A43" />
       ) : results.length > 0 ? (
-        results.map((city) => (
-          <TouchableOpacity
-            key={city.cityId}
-            style={styles.item}
-            onPress={() => openCity(city)}
-          >
-            <View style={styles.itemInfo}>
-              <Text style={styles.cityName}>{city.name}</Text>
-              <Text style={styles.meta}>
-                {city.weatherId != null
-                  ? `${city.weatherRecordsCount} relevé${
-                      city.weatherRecordsCount > 1 ? 's' : ''
-                    } · ${Math.round(city.temperature)}°C · ${
-                      city.condition ?? 'N/A'
-                    }`
-                  : 'Aucun relevé météo'}
-              </Text>
+        results.map((city) => {
+          const favorite = favoriteCityIds.includes(city.cityId);
+          return (
+            <View key={city.cityId} style={styles.item}>
+              <TouchableOpacity
+                style={styles.itemInfo}
+                onPress={() => openCity(city)}
+              >
+                <View style={styles.cityText}>
+                  <Text style={styles.cityName}>{city.name}</Text>
+                  <Text style={styles.meta}>
+                    {city.weatherId != null
+                      ? `${city.weatherRecordsCount} relevé${
+                          city.weatherRecordsCount > 1 ? 's' : ''
+                        } · ${Math.round(city.temperature)}°C · ${
+                          city.condition ?? 'N/A'
+                        }`
+                      : 'Aucun relevé météo'}
+                  </Text>
+                </View>
+                <Text style={styles.arrow}>›</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.favoriteButton}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  favorite ? `Retirer ${city.name} des favoris` : `Ajouter ${city.name} aux favoris`
+                }
+                onPress={() => toggleFavorite(city.cityId)}
+              >
+                <Text style={[styles.favoriteIcon, favorite && styles.favoriteActive]}>
+                  {favorite ? '★' : '☆'}
+                </Text>
+              </TouchableOpacity>
             </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-        ))
+          );
+        })
       ) : (
         <Text style={styles.empty}>Aucune ville enregistrée</Text>
       )}
@@ -167,7 +302,6 @@ const styles = StyleSheet.create({
   },
   item: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: 'white',
     borderRadius: 14,
@@ -178,9 +312,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
   },
-  itemInfo: { flex: 1, paddingRight: 10 },
+  itemInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingRight: 10 },
+  cityText: { flex: 1 },
   cityName: { fontSize: 18, color: '#102A43', fontWeight: '600' },
   meta: { fontSize: 13, color: '#486581', marginTop: 4 },
   arrow: { fontSize: 24, color: '#829AB1' },
+  favoriteButton: { padding: 6, marginLeft: 8 },
+  favoriteIcon: { fontSize: 26, color: '#829AB1' },
+  favoriteActive: { color: '#E0A100' },
   empty: { fontSize: 16, color: '#486581', marginTop: 20 },
 });

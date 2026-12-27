@@ -33,7 +33,7 @@ export default function ForecastScreen() {
       style={styles.screen}
       contentContainerStyle={styles.content}
     >
-      <Text style={styles.title}>Prévisions sur 5 jours</Text>
+      <Text style={styles.title}>Prévisions sur les 5 prochains jours</Text>
 
       {weather.forecast.map((item, index) => (
         <ForecastCard

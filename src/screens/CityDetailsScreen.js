@@ -16,7 +16,11 @@ import {
   getCityByName,
   updateCity,
 } from '../database/citiesRepository';
-import { getCityWithWeatherHistory } from '../database/weatherRepository';
+import {
+  addWeatherRecord,
+  getCityWithWeatherHistory,
+} from '../database/weatherRepository';
+import { getWeather } from '../api/weatherApi';
 
 export default function CityDetailsScreen({ route, navigation }) {
   const db = useSQLiteContext();
@@ -95,6 +99,28 @@ export default function CityDetailsScreen({ route, navigation }) {
       navigation.goBack();
     } catch (deleteError) {
       setError(deleteError.message);
+      setSaving(false);
+    }
+  };
+
+  const handleFetchWeather = async () => {
+    if (!cityData) return;
+
+    setSaving(true);
+    setError(null);
+    try {
+      const weather = await getWeather(cityData.name);
+      await addWeatherRecord(db, {
+        cityId: cityData.id,
+        temperature: weather.current.temperature,
+        humidity: weather.current.humidity,
+        windSpeed: weather.current.windSpeed,
+        condition: weather.current.condition,
+      });
+      await loadCity();
+    } catch (weatherError) {
+      setError(weatherError.message);
+    } finally {
       setSaving(false);
     }
   };
@@ -197,6 +223,20 @@ export default function CityDetailsScreen({ route, navigation }) {
           ))
         )}
       </View>
+
+      <TouchableOpacity
+        style={[styles.primaryButton, saving && styles.disabledButton]}
+        onPress={handleFetchWeather}
+        disabled={saving}
+      >
+        <Text style={styles.primaryButtonText}>
+          {saving
+            ? 'Récupération...'
+            : history.length === 0
+            ? 'Récupérer la météo'
+            : 'Actualiser la météo'}
+        </Text>
+      </TouchableOpacity>
 
       {confirmDelete ? (
         <View style={styles.card}>
